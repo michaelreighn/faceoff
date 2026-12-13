@@ -313,14 +313,22 @@ function capture(t0,t1){
 }
 // First frame after the whistle where the picture changes well beyond its resting level.
 function findOnset(frames,tw,sens){
-  var out={tw:tw,frames:frames,status:"none",rt:null,tOn:null,thr:0,dt:null};
+  var out={tw:tw,frames:frames,status:"none",rt:null,tOn:null,thr:0,dt:null,peak:0,rest:0};
   if(frames.length<4)return out;
-  var base=frames.filter(function(f){return f.t<tw-0.15});
-  if(base.length<3)base=frames.slice(0,3);
-  var m=0,sd=0;base.forEach(function(f){m+=f.s});m/=base.length;
-  base.forEach(function(f){sd+=(f.s-m)*(f.s-m)});sd=Math.sqrt(sd/base.length);
+  function median(a){var b=a.slice().sort(function(x,y){return x-y});return b[Math.floor(b.length/2)]}
+  var base=frames.filter(function(f){return f.t<tw-0.1}).map(function(f){return f.s});
+  if(base.length<3)base=frames.slice(0,3).map(function(f){return f.s});
+  // Median and spread ignore a single twitch while set, so one fidget can't hide the real move.
+  var med=median(base),sd=1.4826*median(base.map(function(v){return Math.abs(v-med)}));
   var k=13-sens*1.2,minAbs=0.27-sens*0.024;   // sens 1..10
-  var thr=Math.max(m+k*sd,m*2.5,minAbs);out.thr=thr;
+  var thr=Math.max(med+k*sd,med*2,minAbs),pk=0;
+  frames.forEach(function(f){if(f.t>=tw-0.15&&f.s>pk)pk=f.s});
+  out.peak=pk;out.rest=med;
+  if(pk<=thr){
+    // Still a clear bump over resting? Then time it from a third of the way up that bump.
+    if(pk>Math.max(med*1.6,med+4*sd,minAbs*0.6))thr=med+(pk-med)*0.35;else{out.thr=thr;return out}
+  }
+  out.thr=thr;
   for(var i=1;i<frames.length;i++){
     var f=frames[i];if(f.t<tw-0.15)continue;
     if(f.s>thr&&(i+1>=frames.length||frames[i+1].s>thr*0.7)){
@@ -397,7 +405,7 @@ function render(){
   res.forEach(function(r,i){
     var li=document.createElement("li");li.className=r.status;
     var a=document.createElement("div");
-    a.innerHTML='<div class="repname">Rep '+(i+1)+'</div><div class="repmeta">'+(r.live?"live":"whistle at "+clock(r.tw))+'</div>';
+    a.innerHTML='<div class="repname">Rep '+(i+1)+'</div><div class="repmeta">'+(r.live?"live":"whistle at "+clock(r.tw))+'</div>'+(r.status==="none"&&!r.note&&r.frames.length?'<div class="repmeta">biggest change '+r.peak.toFixed(1)+'%, resting '+r.rest.toFixed(1)+'%</div>':'');
     var b=document.createElement("div");
     var label=r.status==="ok"?"clean":r.status==="early"?"jumped early":r.note==="nowhistle"?"whistle not heard":r.note==="clip"?"clip unreadable":"no move found";
     b.innerHTML='<div class="reptime">'+(r.rt==null?"–":ms(r.rt)+" <small>ms</small>")+'</div><span class="pill '+r.status+'">'+label+'</span>';

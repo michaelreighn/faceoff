@@ -324,14 +324,15 @@ function findOnset(frames,tw,sens){
   var thr=Math.max(med+k*sd,med*2,minAbs),pk=0;
   frames.forEach(function(f){if(f.t>=tw-0.15&&f.s>pk)pk=f.s});
   out.peak=pk;out.rest=med;
-  if(pk<=thr){
-    // Still a clear bump over resting? Then time it from a third of the way up that bump.
-    if(pk>Math.max(med*1.6,med+4*sd,minAbs*0.6))thr=med+(pk-med)*0.35;else{out.thr=thr;return out}
-  }
+  // No clear bump over resting: nothing to time.
+  if(pk<=Math.max(med*1.8,med+3.5*sd,minAbs*0.6)){out.thr=thr;return out}
+  // Time the move from a third of the way up its bump when that is lower than the strict bar,
+  // but never from inside the resting noise.
+  thr=Math.max(Math.min(thr,med+(pk-med)*0.35),med+2.5*sd,minAbs*0.6);
   out.thr=thr;
   for(var i=1;i<frames.length;i++){
     var f=frames[i];if(f.t<tw-0.15)continue;
-    if(f.s>thr&&(i+1>=frames.length||frames[i+1].s>thr*0.7)){
+    if(f.s>thr&&(i+1>=frames.length||frames[i+1].s>med+(thr-med)*0.5)){
       var dt=f.t-frames[i-1].t;out.dt=dt;out.tOn=f.t-dt/2;out.rt=out.tOn-tw;
       out.status=out.rt<EARLY?"early":"ok";break;
     }
